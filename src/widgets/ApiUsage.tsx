@@ -29,7 +29,12 @@ import {
     renderUsageTimezoneEditor
 } from './shared/timezone-editor';
 import {
+    getUsageDisplayModifierText,
+    getUsageLocale,
     getUsageTimerCustomKeybinds,
+    getUsageTimezone,
+    isUsage12HourClock,
+    isUsageDateMode,
     toggleUsageDateMode,
     toggleUsageHourFormat
 } from './shared/usage-display';
@@ -117,6 +122,39 @@ function formatCents(cents: number): string {
 function getModelId(context: RenderContext): string {
     const model = context.data?.model;
     return (typeof model === 'string' ? model : model?.id) ?? '';
+}
+
+// Reset Timer date mode renders the actual reset clock time (e.g. "3:45 PM EDT") instead of the
+// countdown. The reset is always within hours, so we show time-only (no date) honouring the
+// widget's timezone / locale / hour-format options. Returns null on bad input so render() falls
+// back to the countdown.
+function formatSessionResetTime(
+    resetAt: string | undefined,
+    timezone: string | undefined,
+    locale: string | undefined,
+    hour12: boolean
+): string | null {
+    if (!resetAt)
+        return null;
+
+    const ms = Date.parse(resetAt);
+    if (Number.isNaN(ms))
+        return null;
+
+    try {
+        const options: Intl.DateTimeFormatOptions = {
+            hour: 'numeric',
+            minute: '2-digit',
+            hour12,
+            timeZoneName: 'short'
+        };
+        if (timezone && timezone !== 'local')
+            options.timeZone = timezone;
+
+        return new Intl.DateTimeFormat(locale && locale.length > 0 ? locale : undefined, options).format(new Date(ms));
+    } catch {
+        return null;
+    }
 }
 
 // Session Usage Widget
@@ -217,13 +255,18 @@ export class ResetTimerWidget implements Widget {
     getDisplayName(): string { return 'Reset Timer'; }
     getCategory(): string { return 'API Usage'; }
 
-    getEditorDisplay(_item: WidgetItem): WidgetEditorDisplay {
-        return { displayText: this.getDisplayName() };
+    getEditorDisplay(item: WidgetItem): WidgetEditorDisplay {
+        return {
+            displayText: this.getDisplayName(),
+            modifierText: getUsageDisplayModifierText(item, { includeDate: true })
+        };
     }
 
-    render(_item: WidgetItem, context: RenderContext, _settings: Settings): string | null {
+    render(item: WidgetItem, context: RenderContext, _settings: Settings): string | null {
+        const dateMode = isUsageDateMode(item);
+
         if (context.isPreview)
-            return '4:30 hr';
+            return dateMode ? '3:45 PM' : '4:30 hr';
 
         const data = context.usageData ?? {};
         if (data.error)
@@ -231,6 +274,10 @@ export class ResetTimerWidget implements Widget {
 
         if (resolveProvider(getModelId(context)).name === 'null')
             return null;
+
+        const timezone = getUsageTimezone(item);
+        const locale = getUsageLocale(item);
+        const hour12 = isUsage12HourClock(item);
 
         // When extra usage is active (weekly limit reached), show the WEEKLY reset time.
         // Session hitting 100% alone doesn't count — session resets on its own 5-hour cycle,
@@ -242,6 +289,12 @@ export class ResetTimerWidget implements Widget {
         if (extraActive) {
             const weeklyWindow = resolveWeeklyUsageWindow(data);
             if (weeklyWindow) {
+                if (dateMode) {
+                    const resetAt = formatSessionResetTime(data.weeklyResetAt, timezone, locale, hour12);
+                    if (resetAt)
+                        return resetAt;
+                }
+
                 const hours = Math.floor(weeklyWindow.remainingMs / (1000 * 60 * 60));
                 const minutes = Math.floor((weeklyWindow.remainingMs % (1000 * 60 * 60)) / (1000 * 60));
                 return `${hours}:${minutes.toString().padStart(2, '0')} hr`;
@@ -251,6 +304,12 @@ export class ResetTimerWidget implements Widget {
 
         if (!data.sessionResetAt)
             return null;
+
+        if (dateMode) {
+            const resetAt = formatSessionResetTime(data.sessionResetAt, timezone, locale, hour12);
+            if (resetAt)
+                return resetAt;
+        }
 
         try {
             const resetTime = new Date(data.sessionResetAt).getTime();
@@ -279,7 +338,14 @@ export class ResetTimerWidget implements Widget {
     }
 
     getCustomKeybinds(item?: WidgetItem): CustomKeybind[] {
+        // Reset Timer renders a plain "H:MM hr" countdown (or a reset timestamp) — it honours neither a
+        // progress/bar mode nor a compact mode. Opt out of the (p)rogress and (s)hort
+        // toggles: their actions are unhandled here, and advertising an action the widget
+        // can't service soft-locks the items editor (blank screen that swallows all input,
+        // including ESC). The remaining keys (t/h/z/l) are handled or open real editors.
         return getUsageTimerCustomKeybinds(item, {
+            includeProgress: false,
+            includeCompact: false,
             includeDate: true,
             includeHourFormat: true,
             includeLocale: true,

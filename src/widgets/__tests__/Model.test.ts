@@ -66,4 +66,43 @@ describe('ModelWidget', () => {
             expect(new ModelWidget().render(RAW_ITEM, ctx, DEFAULT_SETTINGS)).toBe('claude-opus-4-7[1m]');
         });
     });
+
+    describe('name format', () => {
+        const data = { model: { id: 'claude-opus-4-7[1m]', display_name: 'Opus 4.7 (1M context)' } };
+        const NARROW = makeContext({ data, terminalWidth: 100 });
+        const WIDE = makeContext({ data, terminalWidth: 200 });
+
+        it('auto: full when wide, abbreviated when narrow', () => {
+            const widget = new ModelWidget();
+            expect(widget.render(ITEM, WIDE, DEFAULT_SETTINGS)).toBe('Model: Opus 4.7[1m]');
+            expect(widget.render(ITEM, NARROW, DEFAULT_SETTINGS)).toBe('M: o4.7[1m]');
+        });
+
+        it('full: keeps the full name even when narrow', () => {
+            const item: WidgetItem = { id: 'model', type: 'model', metadata: { nameFormat: 'full' } };
+            expect(new ModelWidget().render(item, NARROW, DEFAULT_SETTINGS)).toBe('Model: Opus 4.7[1m]');
+        });
+
+        it('short: keeps the abbreviation even when wide (and drops the label when raw)', () => {
+            const item: WidgetItem = { id: 'model', type: 'model', metadata: { nameFormat: 'short' } };
+            expect(new ModelWidget().render(item, WIDE, DEFAULT_SETTINGS)).toBe('M: o4.7[1m]');
+
+            const rawItem: WidgetItem = { id: 'model', type: 'model', rawValue: true, metadata: { nameFormat: 'short' } };
+            expect(new ModelWidget().render(rawItem, WIDE, DEFAULT_SETTINGS)).toBe('o4.7[1m]');
+        });
+
+        it('cycles auto -> full -> short -> auto', () => {
+            const widget = new ModelWidget();
+            let item: WidgetItem | null = { id: 'model', type: 'model' };
+
+            item = widget.handleEditorAction('cycle-name-format', item);
+            expect(item?.metadata?.nameFormat).toBe('full');
+
+            item = widget.handleEditorAction('cycle-name-format', item ?? { id: 'model', type: 'model' });
+            expect(item?.metadata?.nameFormat).toBe('short');
+
+            item = widget.handleEditorAction('cycle-name-format', item ?? { id: 'model', type: 'model' });
+            expect(item?.metadata?.nameFormat).toBeUndefined();
+        });
+    });
 });
