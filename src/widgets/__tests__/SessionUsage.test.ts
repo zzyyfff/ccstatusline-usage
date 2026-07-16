@@ -56,7 +56,7 @@ describe('SessionUsageWidget', () => {
             id: 'session',
             type: 'session-usage',
             metadata: { cursor: 'true', display: 'slider' }
-        }, context)).toBe('Session: ▓▓░░░│░░░░ 20.0%');
+        }, context)).toBe('Session: ▓▓░░░│░░░░ 20%');
         expect(render(widget, {
             id: 'session',
             type: 'session-usage',
@@ -64,15 +64,22 @@ describe('SessionUsageWidget', () => {
         }, context)).toBe('Session: ▓▓░░░│░░░░');
     });
 
+    it('marks values served from stale fallback data with a tilde', () => {
+        const widget = new SessionUsageWidget();
+        const context: RenderContext = { usageData: { sessionUsage: 42, stale: true } };
+
+        expect(render(widget, { id: 'session', type: 'session-usage' }, context)).toBe('Session: ~42%');
+    });
+
     runUsagePercentWidgetSuite({
         baseItem: { id: 'session', type: 'session-usage' },
         createWidget: () => new SessionUsageWidget(),
         errorMessageMock: usageErrorMessageMock,
         expectedModifierText: '(medium bar, inverted)',
-        expectedProgress: 'Session: [████████████░░░░] 76.5%',
-        expectedRawProgress: '[████████░░░░░░░░░░░░░░░░░░░░░░░░] 23.4%',
-        expectedRawTime: '23.4%',
-        expectedTime: 'Session: 23.4%',
+        expectedProgress: 'Session: [████████████░░░░] 76.6%',
+        expectedRawProgress: '[████████░░░░░░░░░░░░░░░░░░░░░░░░] 23.5%',
+        expectedRawTime: '23.5%',
+        expectedTime: 'Session: 23.5%',
         modifierItem: {
             id: 'session',
             type: 'session-usage',

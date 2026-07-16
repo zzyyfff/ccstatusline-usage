@@ -95,7 +95,16 @@ describe('usage prefetch', () => {
         expect(mockFetchUsage.mock.calls.length).toBe(0);
     });
 
-    it('uses rate_limits from StatusJSON instead of fetching from API', async () => {
+    it('fetches even when rate_limits satisfies every widget, and fresh API data wins', async () => {
+        // The payload snapshot can be arbitrarily stale (Claude Code re-sends the last
+        // API response it saw), so the fresh API fetch is authoritative.
+        mockFetchUsage.mockResolvedValue({
+            sessionUsage: 6,
+            sessionResetAt: epochToIso(1774020000),
+            weeklyUsage: 2,
+            weeklyResetAt: epochToIso(1774540000)
+        });
+
         const lines = makeLines(
             [{ id: '1', type: 'session-usage' }]
         );
@@ -107,9 +116,69 @@ describe('usage prefetch', () => {
             }
         });
 
-        expect(usageData?.sessionUsage).toBe(42);
-        expect(usageData?.weeklyUsage).toBe(15);
-        expect(mockFetchUsage.mock.calls.length).toBe(0);
+        expect(usageData?.sessionUsage).toBe(6);
+        expect(usageData?.weeklyUsage).toBe(2);
+        expect(mockFetchUsage.mock.calls).toEqual([[{ requiredFields: [] }]]);
+    });
+
+    it('lets a payload from a newer window override older API data', async () => {
+        // A later resets_at means the payload has already seen a window rollover (or a
+        // server-side reset) that the API cache predates — the payload wins that window.
+        mockFetchUsage.mockResolvedValue({
+            weeklyUsage: 55,
+            weeklyResetAt: epochToIso(1774540000)
+        });
+
+        const lines = makeLines(
+            [{ id: '1', type: 'weekly-usage' }]
+        );
+
+        const usageData = await prefetchUsageDataIfNeeded(lines, { rate_limits: { seven_day: { used_percentage: 1, resets_at: 1774540000 + 86400 } } });
+
+        expect(usageData?.weeklyUsage).toBe(1);
+        expect(usageData?.weeklyResetAt).toBe(epochToIso(1774540000 + 86400));
+    });
+
+    it('stale API fallback data loses to the live payload but still fills gaps', async () => {
+        mockFetchUsage.mockResolvedValue({
+            sessionUsage: 42,
+            weeklyUsage: 1,
+            weeklyFableUsage: 3,
+            stale: true
+        });
+
+        const lines = makeLines(
+            [{ id: '1', type: 'weekly-usage' }, { id: '2', type: 'weekly-fable-usage' }]
+        );
+
+        const usageData = await prefetchUsageDataIfNeeded(lines, { rate_limits: { seven_day: { used_percentage: 2 } } });
+
+        expect(usageData).toEqual({
+            sessionUsage: 42,
+            weeklyUsage: 2,
+            weeklyFableUsage: 3,
+            stale: true
+        });
+    });
+
+    it('lets stale API data from a newer window override an older payload', async () => {
+        mockFetchUsage.mockResolvedValue({
+            weeklyUsage: 4,
+            weeklyResetAt: epochToIso(1774540000 + 86400),
+            stale: true
+        });
+
+        const lines = makeLines(
+            [{ id: '1', type: 'weekly-usage' }]
+        );
+
+        const usageData = await prefetchUsageDataIfNeeded(lines, { rate_limits: { seven_day: { used_percentage: 96, resets_at: 1774540000 } } });
+
+        expect(usageData).toEqual({
+            weeklyUsage: 4,
+            weeklyResetAt: epochToIso(1774540000 + 86400),
+            stale: true
+        });
     });
 
     it('falls back to provider fetch when rate_limits is absent', async () => {
@@ -164,8 +233,8 @@ describe('usage prefetch', () => {
         expect(mockFetchUsage.mock.calls.length).toBe(1);
     });
 
-    it('uses per-model rate_limits buckets when a per-model widget is present', async () => {
-        mockFetchUsage.mockResolvedValue({ sessionUsage: 99 });
+    it('keeps per-model rate_limits buckets the API response lacks', async () => {
+        mockFetchUsage.mockResolvedValue({});
 
         const lines = makeLines(
             [{ id: '1', type: 'weekly-sonnet-usage' }, { id: '2', type: 'weekly-opus-usage' }]
@@ -184,17 +253,17 @@ describe('usage prefetch', () => {
         expect(usageData?.weeklyOpusUsage).toBe(2);
         expect(usageData?.weeklySonnetResetAt).toBe(new Date(1774540001 * 1000).toISOString());
         expect(usageData?.weeklyOpusResetAt).toBe(new Date(1774540002 * 1000).toISOString());
-        expect(mockFetchUsage.mock.calls.length).toBe(0);
+        expect(mockFetchUsage.mock.calls).toEqual([[{ requiredFields: [] }]]);
     });
 
-    it('falls back to API fetch when per-model widget is present but rate_limits lacks per-model buckets', async () => {
+    it('fetches per-model fields when rate_limits lacks per-model buckets', async () => {
         mockFetchUsage.mockResolvedValue({
             sessionUsage: 42,
-            sessionResetAt: '2026-03-20T12:00:00.000Z',
+            sessionResetAt: epochToIso(1774020000),
             weeklyUsage: 15,
-            weeklyResetAt: '2026-03-27T12:00:00.000Z',
+            weeklyResetAt: epochToIso(1774540000),
             weeklySonnetUsage: 8,
-            weeklySonnetResetAt: '2026-03-27T12:00:00.000Z'
+            weeklySonnetResetAt: epochToIso(1774540000)
         });
 
         const lines = makeLines(
@@ -213,7 +282,7 @@ describe('usage prefetch', () => {
         expect(usageData?.sessionResetAt).toBe(epochToIso(1774020000));
         expect(usageData?.weeklyUsage).toBe(15);
         expect(usageData?.weeklyResetAt).toBe(epochToIso(1774540000));
-        expect(mockFetchUsage.mock.calls.length).toBe(1);
+        expect(mockFetchUsage.mock.calls).toEqual([[{ requiredFields: ['weeklySonnetUsage'] }]]);
     });
 
     it.each([
@@ -263,7 +332,7 @@ describe('usage prefetch', () => {
         expect(mockFetchUsage.mock.calls.length).toBe(1);
     });
 
-    it('uses reset-only rate_limits data without fetching for reset timer widgets', async () => {
+    it('serves reset-only rate_limits data when the API fetch fails', async () => {
         mockFetchUsage.mockResolvedValue({ error: 'no-credentials' });
 
         const lines = makeLines(
@@ -272,8 +341,11 @@ describe('usage prefetch', () => {
 
         const usageData = await prefetchUsageDataIfNeeded(lines, { rate_limits: { five_hour: { resets_at: 1774020000 } } });
 
-        expect(usageData).toEqual({ sessionResetAt: epochToIso(1774020000) });
-        expect(mockFetchUsage.mock.calls.length).toBe(0);
+        expect(usageData).toEqual({
+            sessionResetAt: epochToIso(1774020000),
+            error: 'no-credentials'
+        });
+        expect(mockFetchUsage.mock.calls).toEqual([[{ requiredFields: [] }]]);
     });
 
     it('keeps statusline usage when cursor metadata requires a missing reset and API has no credentials', async () => {
@@ -397,6 +469,8 @@ describe('usage prefetch', () => {
     });
 
     it('does not require per-model buckets when only the all-models weekly widget is present', async () => {
+        mockFetchUsage.mockResolvedValue({});
+
         const lines = makeLines(
             [{ id: '1', type: 'weekly-usage' }]
         );
@@ -409,10 +483,12 @@ describe('usage prefetch', () => {
         });
 
         expect(usageData?.weeklyUsage).toBe(15);
-        expect(mockFetchUsage.mock.calls.length).toBe(0);
+        expect(mockFetchUsage.mock.calls).toEqual([[{ requiredFields: [] }]]);
     });
 
-    it('treats null requested per-model buckets as zero usage without fetching', async () => {
+    it('treats null requested per-model buckets as zero usage', async () => {
+        mockFetchUsage.mockResolvedValue({});
+
         const lines = makeLines(
             [{ id: '1', type: 'weekly-sonnet-usage' }, { id: '2', type: 'weekly-opus-usage' }]
         );
@@ -428,7 +504,7 @@ describe('usage prefetch', () => {
 
         expect(usageData?.weeklySonnetUsage).toBe(0);
         expect(usageData?.weeklyOpusUsage).toBe(0);
-        expect(mockFetchUsage.mock.calls.length).toBe(0);
+        expect(mockFetchUsage.mock.calls).toEqual([[{ requiredFields: [] }]]);
     });
 
     it('falls back to provider fetch when sessionResetAt is missing from rate_limits', async () => {
@@ -436,7 +512,7 @@ describe('usage prefetch', () => {
             sessionUsage: 42,
             sessionResetAt: '2026-03-20T12:00:00.000Z',
             weeklyUsage: 15,
-            weeklyResetAt: '2026-03-27T12:00:00.000Z'
+            weeklyResetAt: epochToIso(1774540000)
         });
 
         const lines = makeLines(
@@ -456,7 +532,7 @@ describe('usage prefetch', () => {
             weeklyUsage: 15,
             weeklyResetAt: epochToIso(1774540000)
         });
-        expect(mockFetchUsage.mock.calls.length).toBe(1);
+        expect(mockFetchUsage.mock.calls).toEqual([[{ requiredFields: ['sessionResetAt'] }]]);
     });
 
     it('dispatches to provider resolved from model id string', async () => {

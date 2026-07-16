@@ -220,7 +220,7 @@ function getStaleUsageOrError(
 ): UsageData {
     const stale = readStaleUsageCache();
     if (stale && !stale.error && hasRequiredUsageFields(stale, requiredFields)) {
-        return cacheUsageData(stale, now);
+        return cacheUsageData({ ...stale, stale: true }, now);
     }
 
     return setCachedUsageError(error, now, errorCacheMaxAge);

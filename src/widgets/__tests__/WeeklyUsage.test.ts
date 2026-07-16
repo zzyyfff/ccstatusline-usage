@@ -56,7 +56,7 @@ describe('WeeklyUsageWidget', () => {
             id: 'weekly',
             type: 'weekly-usage',
             metadata: { cursor: 'true', display: 'slider' }
-        }, context)).toBe('Weekly: ▓▓░░░│░░░░ 20.0%');
+        }, context)).toBe('Weekly: ▓▓░░░│░░░░ 20%');
         expect(render(widget, {
             id: 'weekly',
             type: 'weekly-usage',

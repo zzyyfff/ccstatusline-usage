@@ -22,6 +22,7 @@ export interface UsageData {
     extraUsageUtilization?: number; // percentage 0-100
     error?: UsageError;
     provider?: 'anthropic' | 'opencode' | null;
+    stale?: boolean; // true when served from the on-disk fallback after a failed fetch — never persisted to disk
 }
 
 export interface UsageWindowMetrics {

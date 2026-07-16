@@ -55,7 +55,7 @@ describe('WeeklyOpusUsageWidget', () => {
             id: 'weekly-opus',
             type: 'weekly-opus-usage',
             metadata: { cursor: 'true', display: 'slider' }
-        }, context)).toBe('Weekly Opus: ▓▓░░░│░░░░ 20.0%');
+        }, context)).toBe('Weekly Opus: ▓▓░░░│░░░░ 20%');
         expect(render(widget, {
             id: 'weekly-opus',
             type: 'weekly-opus-usage',
