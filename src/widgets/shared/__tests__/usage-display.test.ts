@@ -7,8 +7,31 @@ import {
 import type { WidgetItem } from '../../../types/Widget';
 import {
     cycleUsageDisplayMode,
+    formatUsagePercent,
     makeSliderBar
 } from '../usage-display';
+
+describe('formatUsagePercent', () => {
+    it('renders whole numbers without a fabricated decimal', () => {
+        expect(formatUsagePercent(0)).toBe('0%');
+        expect(formatUsagePercent(6)).toBe('6%');
+        expect(formatUsagePercent(100)).toBe('100%');
+    });
+
+    it('keeps one decimal for genuinely fractional values', () => {
+        expect(formatUsagePercent(65.23)).toBe('65.2%');
+        expect(formatUsagePercent(23.45)).toBe('23.5%');
+    });
+
+    it('drops the decimal when rounding lands on a whole number', () => {
+        expect(formatUsagePercent(24.96)).toBe('25%');
+    });
+
+    it('prefixes stale values with a tilde', () => {
+        expect(formatUsagePercent(42, true)).toBe('~42%');
+        expect(formatUsagePercent(65.23, true)).toBe('~65.2%');
+    });
+});
 
 describe('makeSliderBar', () => {
     it('renders fully empty bar at 0%', () => {

@@ -38,17 +38,17 @@ describe('ExtraUsageUtilizationWidget', () => {
             }
         };
 
-        expect(render(widget, { id: 'extra', type: 'extra-usage-utilization' }, context)).toBe('Overage: 25.0%');
+        expect(render(widget, { id: 'extra', type: 'extra-usage-utilization' }, context)).toBe('Overage: 25%');
         expect(render(widget, {
             id: 'extra',
             rawValue: true,
             type: 'extra-usage-utilization'
-        }, context)).toBe('25.0%');
+        }, context)).toBe('25%');
         expect(render(widget, {
             id: 'extra',
             metadata: { display: 'progress-short' },
             type: 'extra-usage-utilization'
-        }, context)).toBe('Overage: [████░░░░░░░░░░░░] 25.0%');
+        }, context)).toBe('Overage: [████░░░░░░░░░░░░] 25%');
         expect(render(widget, {
             id: 'extra',
             metadata: { display: 'slider-only' },
@@ -152,6 +152,6 @@ describe('ExtraUsageUtilizationWidget', () => {
                 extraUsageEnabled: true,
                 extraUsageUtilization: 25
             }
-        })).toBe('Overage: [████████████░░░░] 75.0%');
+        })).toBe('Overage: [████████████░░░░] 75%');
     });
 });

@@ -55,7 +55,7 @@ describe('WeeklyFableUsageWidget', () => {
             id: 'weekly-fable',
             type: 'weekly-fable-usage',
             metadata: { cursor: 'true', display: 'slider' }
-        }, context)).toBe('Fable: ▓▓░░░│░░░░ 20.0%');
+        }, context)).toBe('Fable: ▓▓░░░│░░░░ 20%');
         expect(render(widget, {
             id: 'weekly-fable',
             type: 'weekly-fable-usage',

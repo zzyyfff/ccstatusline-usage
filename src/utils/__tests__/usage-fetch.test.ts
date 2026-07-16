@@ -472,8 +472,8 @@ describe('fetchUsageData error handling', () => {
                 responseBody: successResponseBody
             });
 
-            expect(staleProxyResult.first).toEqual(successResult.first);
-            expect(staleProxyResult.second).toEqual(successResult.first);
+            expect(staleProxyResult.first).toEqual({ ...successResult.first, stale: true });
+            expect(staleProxyResult.second).toEqual({ ...successResult.first, stale: true });
             expect(staleProxyResult.requestCount).toBe(0);
             expect(staleProxyResult.proxyAgentConfigured).toBe(false);
 
@@ -485,8 +485,8 @@ describe('fetchUsageData error handling', () => {
                 pathDir: successHome.bin
             });
 
-            expect(cachedSuccessResult.first).toEqual(successResult.first);
-            expect(cachedSuccessResult.second).toEqual(successResult.first);
+            expect(cachedSuccessResult.first).toEqual({ ...successResult.first, stale: true });
+            expect(cachedSuccessResult.second).toEqual({ ...successResult.first, stale: true });
             expect(cachedSuccessResult.cacheExists).toBe(true);
             expect(cachedSuccessResult.requestCount).toBe(0);
         } finally {
@@ -622,8 +622,8 @@ describe('fetchUsageData error handling', () => {
                 requiredFields
             });
 
-            expect(cachedResult.first).toEqual(result.first);
-            expect(cachedResult.second).toEqual(result.first);
+            expect(cachedResult.first).toEqual({ ...result.first, stale: true });
+            expect(cachedResult.second).toEqual({ ...result.first, stale: true });
             expect(cachedResult.requestCount).toBe(0);
         } finally {
             harness.cleanup();
@@ -740,8 +740,8 @@ describe('fetchUsageData error handling', () => {
                 statusCode: 429
             });
 
-            expect(rateLimitedResult.first).toEqual(successResult.first);
-            expect(rateLimitedResult.second).toEqual(successResult.first);
+            expect(rateLimitedResult.first).toEqual({ ...successResult.first, stale: true });
+            expect(rateLimitedResult.second).toEqual({ ...successResult.first, stale: true });
             expect(rateLimitedResult.requestCount).toBe(1);
             expect(parseLockContents(rateLimitedResult.lockContents)).toEqual({
                 blockedUntil: Math.floor(rateLimitNowMs / 1000) + 3600,
@@ -756,8 +756,8 @@ describe('fetchUsageData error handling', () => {
                 pathDir: home.bin
             });
 
-            expect(activeBackoffResult.first).toEqual(successResult.first);
-            expect(activeBackoffResult.second).toEqual(successResult.first);
+            expect(activeBackoffResult.first).toEqual({ ...successResult.first, stale: true });
+            expect(activeBackoffResult.second).toEqual({ ...successResult.first, stale: true });
             expect(activeBackoffResult.requestCount).toBe(0);
 
             const postBackoffResult = harness.runProbe({

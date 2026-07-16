@@ -67,6 +67,16 @@ export function makeSliderBar(percent: number, width: number = SLIDER_WIDTH, opt
     return bar;
 }
 
+// Usage percentages arrive as whole numbers from both the usage API and the statusline
+// payload; only extra-usage utilization is genuinely fractional. Render one decimal only
+// when the value has one, so integers don't carry a fabricated ".0". A "~" prefix marks
+// values served while the usage fetch is failing (stale on-disk fallback data).
+export function formatUsagePercent(percent: number, stale = false): string {
+    const rounded = Math.round(percent * 10) / 10;
+    const text = Number.isInteger(rounded) ? rounded.toFixed(0) : rounded.toFixed(1);
+    return `${stale ? '~' : ''}${text}%`;
+}
+
 export function getUsageProgressBarWidth(mode: UsageDisplayMode): number {
     return mode === 'progress' ? 32 : mode === 'progress-short' ? 16 : 10;
 }

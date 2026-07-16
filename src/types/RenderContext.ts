@@ -22,6 +22,7 @@ export interface RenderUsageData {
     extraUsageUsed?: number;
     extraUsageUtilization?: number;
     error?: 'no-credentials' | 'timeout' | 'rate-limited' | 'api-error' | 'parse-error';
+    stale?: boolean;
 }
 
 export interface CompactionData { count: number }

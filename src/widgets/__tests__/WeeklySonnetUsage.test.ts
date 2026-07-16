@@ -55,7 +55,7 @@ describe('WeeklySonnetUsageWidget', () => {
             id: 'weekly-sonnet',
             type: 'weekly-sonnet-usage',
             metadata: { cursor: 'true', display: 'slider' }
-        }, context)).toBe('Weekly Sonnet: ▓▓░░░│░░░░ 20.0%');
+        }, context)).toBe('Weekly Sonnet: ▓▓░░░│░░░░ 20%');
         expect(render(widget, {
             id: 'weekly-sonnet',
             type: 'weekly-sonnet-usage',
