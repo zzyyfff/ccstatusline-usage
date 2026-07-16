@@ -332,7 +332,9 @@ describe('usage prefetch', () => {
         expect(mockFetchUsage.mock.calls.length).toBe(1);
     });
 
-    it('serves reset-only rate_limits data when the API fetch fails', async () => {
+    it('serves reset-only rate_limits data without an error when the API fetch fails', async () => {
+        // Reset Timer and Weekly Pace render errors before their data fields, so the
+        // error must be dropped when the payload already serves every widget.
         mockFetchUsage.mockResolvedValue({ error: 'no-credentials' });
 
         const lines = makeLines(
@@ -341,11 +343,57 @@ describe('usage prefetch', () => {
 
         const usageData = await prefetchUsageDataIfNeeded(lines, { rate_limits: { five_hour: { resets_at: 1774020000 } } });
 
-        expect(usageData).toEqual({
-            sessionResetAt: epochToIso(1774020000),
-            error: 'no-credentials'
-        });
+        expect(usageData).toEqual({ sessionResetAt: epochToIso(1774020000) });
         expect(mockFetchUsage.mock.calls).toEqual([[{ requiredFields: [] }]]);
+    });
+
+    it('does not mix an old-window percentage with a newer reset-only window', async () => {
+        // The payload has seen the session rollover but carries no percentage; pairing
+        // the API's old-window 90% with the new resets_at would be wrong, so the base
+        // result (the API's consistent old-window pair) is kept until the next fetch.
+        mockFetchUsage.mockResolvedValue({
+            sessionUsage: 90,
+            sessionResetAt: epochToIso(1774020000)
+        });
+
+        const lines = makeLines(
+            [{ id: '1', type: 'session-usage' }]
+        );
+
+        const usageData = await prefetchUsageDataIfNeeded(lines, { rate_limits: { five_hour: { resets_at: 1774020000 + 18000 } } });
+
+        expect(usageData).toEqual({
+            sessionUsage: 90,
+            sessionResetAt: epochToIso(1774020000)
+        });
+    });
+
+    it('ignores implausible payload reset epochs (milliseconds passed as seconds)', async () => {
+        mockFetchUsage.mockResolvedValue({
+            weeklyUsage: 4,
+            weeklyResetAt: epochToIso(1774540000)
+        });
+
+        const lines = makeLines(
+            [{ id: '1', type: 'weekly-usage' }]
+        );
+
+        const usageData = await prefetchUsageDataIfNeeded(lines, { rate_limits: { seven_day: { used_percentage: 96, resets_at: 1774540000000 } } });
+
+        expect(usageData?.weeklyUsage).toBe(4);
+        expect(usageData?.weeklyResetAt).toBe(epochToIso(1774540000));
+    });
+
+    it('drops the API error when the payload satisfies every widget', async () => {
+        mockFetchUsage.mockResolvedValue({ error: 'no-credentials' });
+
+        const lines = makeLines(
+            [{ id: '1', type: 'session-usage' }]
+        );
+
+        const usageData = await prefetchUsageDataIfNeeded(lines, { rate_limits: { five_hour: { used_percentage: 42 } } });
+
+        expect(usageData).toEqual({ sessionUsage: 42 });
     });
 
     it('keeps statusline usage when cursor metadata requires a missing reset and API has no credentials', async () => {

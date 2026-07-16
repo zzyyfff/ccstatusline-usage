@@ -166,11 +166,15 @@ function newerWindowSource(payloadResetAt: string | undefined, apiResetAt: strin
 }
 
 function applyWindowRecency(merged: UsageData, payload: UsageData, api: UsageData): void {
+    // Each override applies only when the newer source also carries the usage value:
+    // mixing the loser's percentage with the winner's resets_at would pair old-window
+    // utilization with a new-window timer. When the newer source is reset-only, keep the
+    // base result (a consistent pair from one source) and let the next fetch catch up.
     const session = newerWindowSource(payload.sessionResetAt, api.sessionResetAt);
     if (session) {
         const source = session === 'payload' ? payload : api;
-        merged.sessionResetAt = source.sessionResetAt;
         if (source.sessionUsage !== undefined) {
+            merged.sessionResetAt = source.sessionResetAt;
             merged.sessionUsage = source.sessionUsage;
         }
     }
@@ -178,8 +182,8 @@ function applyWindowRecency(merged: UsageData, payload: UsageData, api: UsageDat
     const weekly = newerWindowSource(payload.weeklyResetAt, api.weeklyResetAt);
     if (weekly) {
         const source = weekly === 'payload' ? payload : api;
-        merged.weeklyResetAt = source.weeklyResetAt;
         if (source.weeklyUsage !== undefined) {
+            merged.weeklyResetAt = source.weeklyResetAt;
             merged.weeklyUsage = source.weeklyUsage;
         }
     }
@@ -187,8 +191,8 @@ function applyWindowRecency(merged: UsageData, payload: UsageData, api: UsageDat
     const sonnet = newerWindowSource(payload.weeklySonnetResetAt, api.weeklySonnetResetAt);
     if (sonnet) {
         const source = sonnet === 'payload' ? payload : api;
-        merged.weeklySonnetResetAt = source.weeklySonnetResetAt;
         if (source.weeklySonnetUsage !== undefined) {
+            merged.weeklySonnetResetAt = source.weeklySonnetResetAt;
             merged.weeklySonnetUsage = source.weeklySonnetUsage;
         }
     }
@@ -196,8 +200,8 @@ function applyWindowRecency(merged: UsageData, payload: UsageData, api: UsageDat
     const opus = newerWindowSource(payload.weeklyOpusResetAt, api.weeklyOpusResetAt);
     if (opus) {
         const source = opus === 'payload' ? payload : api;
-        merged.weeklyOpusResetAt = source.weeklyOpusResetAt;
         if (source.weeklyOpusUsage !== undefined) {
+            merged.weeklyOpusResetAt = source.weeklyOpusResetAt;
             merged.weeklyOpusUsage = source.weeklyOpusUsage;
         }
     }
@@ -227,8 +231,17 @@ function mergeUsageData(rateLimitsData: UsageData | null, apiData: UsageData): U
     };
 }
 
+// Plausibility bounds for resets_at epoch values: 1e9 ≈ 2001, 1e10 ≈ 2286. A
+// milliseconds-where-seconds-expected value (~1.7e12) would otherwise convert to a
+// far-future timestamp that permanently wins the window-recency comparison.
+const MIN_PLAUSIBLE_RESET_EPOCH_SECONDS = 1e9;
+const MAX_PLAUSIBLE_RESET_EPOCH_SECONDS = 1e10;
+
 function epochSecondsToIsoString(epochSeconds: number | null | undefined): string | undefined {
     if (epochSeconds === null || epochSeconds === undefined || !Number.isFinite(epochSeconds)) {
+        return undefined;
+    }
+    if (epochSeconds < MIN_PLAUSIBLE_RESET_EPOCH_SECONDS || epochSeconds > MAX_PLAUSIBLE_RESET_EPOCH_SECONDS) {
         return undefined;
     }
     return new Date(epochSeconds * 1000).toISOString();
@@ -283,5 +296,14 @@ export async function prefetchUsageDataIfNeeded(lines: WidgetItem[][], data?: St
     // the payload cannot provide, so a failed fetch only surfaces as an error for
     // widgets the payload cannot serve.
     const apiData = await provider.fetchUsage({ requiredFields: missingFields });
-    return mergeUsageData(rateLimitsData, apiData);
+    const merged = mergeUsageData(rateLimitsData, apiData);
+
+    // Drop the API error when the merged data already serves every widget — some widgets
+    // (Reset Timer, Weekly Pace) render the error before checking their data fields, and
+    // an OAuth error must not blank out widgets fully served by the payload.
+    if (merged.error && requirements.every(requirement => isUsageRequirementSatisfied(merged, requirement))) {
+        delete merged.error;
+    }
+
+    return merged;
 }

@@ -575,7 +575,8 @@ export async function fetchUsageData(options: FetchUsageDataOptions = {}): Promi
     try {
         const stat = fs.statSync(CACHE_FILE);
         const fileAge = now - Math.floor(stat.mtimeMs / 1000);
-        if (fileAge < CACHE_MAX_AGE) {
+        // A negative age (future mtime from a clock step or restored file) is not fresh.
+        if (fileAge >= 0 && fileAge < CACHE_MAX_AGE) {
             const fileData = parseCachedUsageData(fs.readFileSync(CACHE_FILE, 'utf8'));
             if (fileData && !fileData.error && hasRequiredUsageFields(fileData, requiredFields)) {
                 return cacheUsageData(fileData, now);
@@ -628,10 +629,13 @@ export async function fetchUsageData(options: FetchUsageDataOptions = {}): Promi
             return getStaleUsageOrError('parse-error', now, LOCK_MAX_AGE, requiredFields);
         }
 
-        // Save to cache
+        // Save to cache. Write-then-rename so concurrent readers never observe a
+        // truncated file and a failed write cannot destroy the last good fallback.
         try {
             ensureCacheDirExists();
-            fs.writeFileSync(CACHE_FILE, JSON.stringify(usageData));
+            const tempFile = `${CACHE_FILE}.${process.pid}.tmp`;
+            fs.writeFileSync(tempFile, JSON.stringify(usageData));
+            fs.renameSync(tempFile, CACHE_FILE);
         } catch {
             // Ignore cache write errors
         }
